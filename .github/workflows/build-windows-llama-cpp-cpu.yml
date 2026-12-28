@@ -1,0 +1,71 @@
+name: Build Windows llama.cpp CPU backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-cpu:
+    runs-on: windows-latest
+    timeout-minutes: 240
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: true
+
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            make
+            cmake
+            mingw-w64-ucrt-x86_64-cmake
+            ninja
+            pkg-config
+            perl
+            patch
+            unzip
+            curl
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-libs
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-ccache
+
+      - name: Resolve Go toolchain
+        id: go-toolchain
+        shell: bash
+        run: echo "root=$(go env GOROOT)" >> "$GITHUB_OUTPUT"
+
+      - name: Build Windows amd64 CPU-only OCI tar
+        shell: msys2 {0}
+        env:
+          GO_TOOLCHAIN_ROOT: ${{ steps.go-toolchain.outputs.root }}
+          LLAMA_CPP_WINDOWS_VARIANTS: cpu
+          OUTPUT_TAR: ./backend-images/llama-cpp-cpu.tar
+          IMAGE_NAME: localai/llama-cpp-windows-cpu
+          PLATFORMARCH: windows/amd64
+          JOBS: '2'
+        run: |
+          export PATH="$PATH:$(cygpath -u "$GO_TOOLCHAIN_ROOT")/bin"
+          bash scripts/build/llama-cpp-windows.sh
+
+      - name: Upload CPU backend TAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: llama-cpp-windows-amd64-cpu
+          path: backend-images/llama-cpp-cpu.tar
+          if-no-files-found: error
+          compression-level: 0
